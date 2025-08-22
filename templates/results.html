@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scan Results</title>
+    <script src="https://cdn.tailwindcss.com/3.4.1"></script>
+</head>
+<body class="bg-gray-900 text-white">
+    <div class="container mx-auto px-4 py-8">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-4xl font-bold text-teal-400">Scan Details</h1>
+            <a href="/" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300">
+                &larr; New Scan
+            </a>
+        </div>
+
+        <div id="scan-container" class="bg-gray-800 p-6 rounded-lg shadow-lg" data-scan-id="{{ scan.id }}">
+            <h2 class="text-2xl font-semibold mb-4 border-b border-gray-700 pb-2">
+                Scan #{{ scan.id }}: <span class="font-mono text-teal-300">{{ scan.target }}</span>
+            </h2>
+
+            <div id="status-display" class="mb-4">
+                <p class="text-lg">Status: <span id="status-text" class="font-bold font-mono">{{ scan.status }}</span></p>
+            </div>
+
+            <div id="spinner" class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4" style="display: none;"></div>
+
+            <div id="result-container">
+                <h3 class="text-xl font-semibold mb-2">Results:</h3>
+                <pre id="result-pre" class="bg-gray-900 p-4 rounded-md text-gray-300 text-sm overflow-x-auto whitespace-pre-wrap font-mono"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const scanContainer = document.getElementById('scan-container');
+            const scanId = scanContainer.dataset.scanId;
+            const statusText = document.getElementById('status-text');
+            const resultPre = document.getElementById('result-pre');
+            const spinner = document.getElementById('spinner');
+            const resultContainer = document.getElementById('result-container');
+
+            function updateUI(status, result) {
+                statusText.textContent = status;
+                resultPre.textContent = result || 'No output yet.';
+
+                if (status === 'PENDING' || status === 'RUNNING') {
+                    spinner.style.display = 'block';
+                    resultContainer.style.display = 'none';
+                } else {
+                    spinner.style.display = 'none';
+                    resultContainer.style.display = 'block';
+                    // Add color coding for final status
+                    if (status === 'SUCCESS') {
+                        statusText.classList.add('text-green-400');
+                    } else if (status === 'FAILURE') {
+                        statusText.classList.add('text-red-400');
+                    }
+                }
+            }
+
+            function checkStatus() {
+                fetch(`/status/${scanId}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        updateUI(data.status, data.result);
+
+                        if (data.status === 'SUCCESS' || data.status === 'FAILURE') {
+                            // Stop polling
+                            clearInterval(pollingInterval);
+                        }
+                    })
+                    .catch(err => {
+                        console.error('Error fetching status:', err);
+                        statusText.textContent = 'Error fetching status.';
+                        clearInterval(pollingInterval);
+                    });
+            }
+
+            // Initial state
+            updateUI('{{ scan.status }}', '{{ scan.result | default('Fetching results...', true) | escapejs }}');
+
+            // Start polling if the scan is not in a final state
+            if (statusText.textContent === 'PENDING' || statusText.textContent === 'RUNNING') {
+                var pollingInterval = setInterval(checkStatus, 3000);
+            }
+        });
+    </script>
+</body>
+</html>
